@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # ===================================================
+  # ZOOKEEPER - Quản lý metadata cho Kafka
+  # ===================================================
+  # Zookeeper giống như "người quản lý" của Kafka cluster
+  # Nó theo dõi trạng thái của các broker, topic, partition
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  # ===================================================
+  # KAFKA BROKER - Nơi lưu trữ và xử lý message
+  # ===================================================
+  # Kafka broker là "server chính" nhận và phân phối message
+  # Producer gửi message vào broker, Consumer đọc message từ broker
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"      # Port cho client bên ngoài Docker kết nối
+      - "29092:29092"    # Port cho client bên trong Docker kết nối
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # Listener config: Kafka lắng nghe trên 2 địa chỉ
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # Chỉ dùng 1 broker nên replication factor = 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      # Tự động tạo topic khi producer gửi message
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  # ===================================================
+  # KAFKA UI - Giao diện web để xem Kafka
+  # ===================================================
+  # Truy cập http://localhost:8080 để xem topics, messages, consumers
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
